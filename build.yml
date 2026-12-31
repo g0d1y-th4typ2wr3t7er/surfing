@@ -1,0 +1,104 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Create the Android project
+        run: |
+          A=android/app/src/main/assets
+          mkdir -p $A/wasm android/app/src/main/java/com/surfing/game
+          cp index.html $A/
+          N=https://cdn.jsdelivr.net/npm
+          M=$N/@mediapipe/tasks-vision@0.10.14
+          curl -fL $N/three@0.160.0/build/three.module.js -o $A/three.js
+          curl -fL $M/vision_bundle.mjs -o $A/vision.js
+          for f in vision_wasm_internal.js vision_wasm_internal.wasm vision_wasm_nosimd_internal.js vision_wasm_nosimd_internal.wasm; do
+            curl -fL $M/wasm/$f -o $A/wasm/$f
+          done
+          curl -fL https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task -o $A/pose.task
+          sed -i 's#https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js#./three.js#; s#url+"/vision_bundle.mjs"#"./vision.js"#; s#url+"/wasm"#"./wasm"#; s#https://storage.googleapis.com/[^"]*pose_landmarker_lite.task#./pose.task#' $A/index.html
+
+          cat > android/settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > android/app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'com.surfing.game'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.surfing.game'
+                  minSdk 26
+                  targetSdk 34
+                  versionCode 2
+                  versionName '2.00'
+              }
+          }
+          EOF
+          cat > android/app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.CAMERA"/>
+              <application android:label="Geometrical Surfing" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+                  <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > android/app/src/main/java/com/surfing/game/MainActivity.java <<'EOF'
+          package com.surfing.game;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.*;
+
+          public class MainActivity extends Activity {
+              @Override protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  getWindow().addFlags(128); // keep screen on
+                  WebView w = new WebView(this);
+                  w.getSettings().setJavaScriptEnabled(true);
+                  w.getSettings().setDomStorageEnabled(true);
+                  w.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                  w.setWebChromeClient(new WebChromeClient() {
+                      @Override public void onPermissionRequest(PermissionRequest r) {
+                          r.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                      }
+                  });
+                  w.setWebViewClient(new WebViewClient() {
+                      @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
+                          if (!"app.local".equals(q.getUrl().getHost())) return null;
+                          String f = q.getUrl().getPath().substring(1);
+                          String type = f.endsWith(".js") ? "text/javascript" : f.endsWith(".wasm") ? "application/wasm"
+                                  : f.endsWith(".html") ? "text/html" : "application/octet-stream";
+                          try { return new WebResourceResponse(type, null, getAssets().open(f)); }
+                          catch (Exception e) { return null; }
+                      }
+                  });
+                  setContentView(w);
+                  requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 1);
+                  w.loadUrl("https://app.local/index.html");
+              }
+          }
+          EOF
+      - name: Build
+        run: gradle -p android assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GeometricalSurfing-2.00
+          path: android/app/build/outputs/apk/debug/app-debug.apk
