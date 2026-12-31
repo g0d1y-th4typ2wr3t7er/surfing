@@ -29,6 +29,16 @@ jobs:
           curl -fL https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task -o $A/pose.task
           sed -i 's#https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js#./three.js#; s#url+"/vision_bundle.mjs"#"./vision.js"#; s#url+"/wasm"#"./wasm"#; s#https://storage.googleapis.com/[^"]*pose_landmarker_lite.task#./pose.task#' $A/index.html
 
+          mkdir -p android/app/src/main/res/drawable
+          cat > android/app/src/main/res/drawable/icon.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#140833" android:pathData="M0,0h108v108h-108z"/>
+              <path android:strokeColor="#AA44FF" android:strokeWidth="3" android:pathData="M54,62L10,108M54,62L98,108M54,62L40,108M54,62L68,108"/>
+              <path android:fillColor="#00FFFF" android:strokeColor="#FFFFFF" android:strokeWidth="3" android:pathData="M34,28h40v40h-40z"/>
+              <path android:fillColor="#140833" android:pathData="M42,39h8v8h-8zM58,39h8v8h-8zM42,56h24v5h-24z"/>
+              <path android:fillColor="#FF2277" android:pathData="M12,90l10,-20l10,20zM76,90l10,-20l10,20z"/>
+          </vector>
+          EOF
           cat > android/settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
@@ -43,15 +53,15 @@ jobs:
                   applicationId 'com.surfing.game'
                   minSdk 26
                   targetSdk 34
-                  versionCode 2
-                  versionName '2.00'
+                  versionCode 3
+                  versionName '3.00'
               }
           }
           EOF
           cat > android/app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.CAMERA"/>
-              <application android:label="Geometrical Surfing" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+              <application android:label="Geometrical Surfing" android:icon="@drawable/icon" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
                   <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
@@ -100,6 +110,5 @@ jobs:
         run: gradle -p android assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: GeometricalSurfing-2.00
+          name: GeometricalSurfing-3.00
           path: android/app/build/outputs/apk/debug/app-debug.apk
-
